@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bézier Curves</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=DM+Sans:wght@300;400;500&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#F7F6F3;--bgd:#1A1A18;--panel:#EEECE8;--bdr:#D8D5CE;
+  --ink:#1A1A18;--mid:#4A4A46;--soft:#888880;--lt:#F7F6F3;
+  --r:6px;
+}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'DM Sans',sans-serif;overflow:hidden}
+
+/* ── Shell ──────────────────────────────────────────────────── */
+.shell{display:grid;grid-template-rows:48px 1fr;height:100vh}
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px;border-bottom:1px solid var(--bdr);background:var(--bg);
+  flex-shrink:0;gap:12px;
+}
+.logo{font-family:'EB Garamond',serif;font-size:17px;font-weight:600;white-space:nowrap}
+.logo span{color:var(--soft);font-size:11px;font-family:'DM Sans',sans-serif;margin-left:8px;font-weight:400}
+.tabs{display:flex;gap:3px;flex-wrap:nowrap;overflow-x:auto}
+.tab{
+  padding:5px 13px;font-size:11px;font-weight:500;border:1px solid var(--bdr);
+  border-radius:var(--r);cursor:pointer;background:transparent;color:var(--soft);
+  transition:all .15s;white-space:nowrap;font-family:'DM Sans',sans-serif;
+}
+.tab.active,.tab:hover{background:var(--ink);color:var(--lt);border-color:var(--ink)}
+
+/* ── Main area ──────────────────────────────────────────────── */
+.main{display:grid;grid-template-columns:1fr 248px;overflow:hidden;position:relative}
+.pane{display:none;grid-column:1/-1;grid-template-columns:1fr 248px}
+.pane.active{display:grid}
+
+/* Canvas */
+.cv-wrap{position:relative;background:var(--panel);overflow:hidden;border-right:1px solid var(--bdr)}
+canvas{display:block}
+.cv-hint{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  font-size:10.5px;color:var(--soft);pointer-events:none;white-space:nowrap;
+  font-family:'DM Sans',sans-serif;
+}
+.pill-row{position:absolute;top:10px;left:10px;display:flex;gap:6px;pointer-events:none;flex-wrap:wrap}
+.pill{
+  background:rgba(247,246,243,.9);border:1px solid var(--bdr);border-radius:20px;
+  padding:3px 9px;font-size:10.5px;color:var(--mid);font-family:'JetBrains Mono',monospace;
+}
+.pill strong{color:var(--ink)}
+
+/* Sidebar */
+.sb{display:flex;flex-direction:column;overflow-y:auto;background:var(--bg)}
+.sb::-webkit-scrollbar{width:3px}
+.sb::-webkit-scrollbar-thumb{background:var(--bdr)}
+.sec{padding:12px 14px;border-bottom:1px solid var(--bdr)}
+.stitle{font-size:9.5px;font-weight:500;letter-spacing:.1em;color:var(--soft);text-transform:uppercase;margin-bottom:9px}
+
+/* Toggle */
+.tog{display:flex;align-items:center;gap:9px;margin-bottom:7px;cursor:pointer;user-select:none}
+.tog:last-child{margin-bottom:0}
+.tbox{width:13px;height:13px;border:1.5px solid var(--bdr);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.tog.on .tbox{background:var(--ink);border-color:var(--ink)}
+.tog.on .tbox::after{content:'';display:block;width:6px;height:4px;border-left:1.5px solid var(--lt);border-bottom:1.5px solid var(--lt);transform:rotate(-45deg) translate(.5px,-1px)}
+.tlabel{font-size:11.5px;color:var(--mid)}
+
+/* Slider */
+.slrow{display:flex;flex-direction:column;gap:7px;margin-bottom:10px}
+.slrow:last-child{margin-bottom:0}
+.slhdr{display:flex;justify-content:space-between;align-items:baseline}
+.slname{font-size:11.5px;color:var(--mid)}
+.slval{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink);font-weight:600}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:var(--bdr);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--ink);cursor:pointer;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--ink)}
+
+/* Buttons */
+.btn{
+  width:100%;padding:7px;border:1px solid var(--bdr);border-radius:var(--r);
+  background:transparent;color:var(--mid);font-size:11.5px;font-family:'DM Sans',sans-serif;
+  cursor:pointer;transition:all .15s;text-align:center;
+}
+.btn:hover,.btn.active{background:var(--ink);color:var(--lt);border-color:var(--ink)}
+.btn-row{display:flex;gap:5px}
+.btn-row .btn{font-size:11px;padding:6px 0}
+
+/* Code box */
+.codebox{
+  background:var(--panel);border:1px solid var(--bdr);border-radius:var(--r);
+  padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:9.5px;
+  color:var(--mid);line-height:1.6;overflow-x:auto;white-space:pre;
+  max-height:160px;overflow-y:auto;
+}
+.codebox::-webkit-scrollbar{height:3px;width:3px}
+.codebox::-webkit-scrollbar-thumb{background:var(--bdr)}
+
+/* Degree btns */
+.dbrow{display:flex;gap:5px}
+.dbtn{flex:1;padding:5px 0;border:1px solid var(--bdr);border-radius:var(--r);font-size:12px;font-family:'JetBrains Mono',monospace;font-weight:600;cursor:pointer;background:transparent;color:var(--soft);transition:all .15s}
+.dbtn.active{background:var(--ink);color:var(--lt);border-color:var(--ink)}
+
+/* Coord grid */
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.ccard{background:var(--panel);border:1px solid var(--bdr);border-radius:var(--r);padding:5px 7px}
+.cname{font-size:9.5px;color:var(--soft);font-family:'EB Garamond',serif;font-style:italic}
+.cval{font-size:10px;font-family:'JetBrains Mono',monospace;color:var(--mid)}
+
+/* Continuity selector */
+.controw{display:flex;gap:4px}
+.cbtn{flex:1;padding:6px 0;border:1px solid var(--bdr);border-radius:var(--r);font-size:11px;font-family:'JetBrains Mono',monospace;font-weight:600;cursor:pointer;background:transparent;color:var(--soft);transition:all .15s;text-align:center}
+.cbtn.active{background:var(--ink);color:var(--lt);border-color:var(--ink)}
+
+/* SVG output */
+.svgout{
+  background:var(--bgd);color:#C8C5BE;font-family:'JetBrains Mono',monospace;
+  font-size:9px;padding:8px;border-radius:var(--r);overflow-x:auto;white-space:pre;
+  max-height:140px;overflow-y:auto;line-height:1.6;
+}
+
+/* Seg list */
+.seglist{display:flex;flex-direction:column;gap:3px}
+.segitem{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:var(--r);cursor:pointer;border:1px solid transparent;transition:all .12s}
+.segitem.active{background:var(--panel);border-color:var(--bdr)}
+.segdot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.seglabel{font-size:10.5px;color:var(--mid);font-family:'JetBrains Mono',monospace}
+
+/* Anim controls */
+.anim-speed{display:flex;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <div class="logo">Bézier Curves <span>Advanced Demo · 21CSC505T</span></div>
+  <div class="tabs">
+    <button class="tab active"  onclick="go(0)">① Interactive</button>
+    <button class="tab"         onclick="go(1)">② Curve Joining</button>
+    <button class="tab"         onclick="go(2)">③ Animation Path</button>
+    <button class="tab"         onclick="go(3)">④ SVG Builder</button>
+    <button class="tab"         onclick="go(4)">⑤ Car Body Design</button>
+    <button class="tab"         onclick="go(5)">⑥ Handwriting</button>
+  </div>
+</header>
+
+<!-- ════════════════ PANE 0 — INTERACTIVE ════════════════════ -->
+<div class="main pane active" id="p0">
+  <div class="cv-wrap" id="p0wrap">
+    <canvas id="c0"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p0t">t = <strong>0.50</strong></div>
+      <div class="pill" id="p0bt">B(t) = <strong>—</strong></div>
+      <div class="pill" id="p0bbox" style="display:none">bbox: <strong>—</strong></div>
+    </div>
+    <div class="cv-hint">Drag control points · Split curve at t with button below</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Overlays</div>
+      <div class="tog on" id="t0hull"  onclick="tog(this,'s0hull')"><div class="tbox"></div><span class="tlabel">Convex hull</span></div>
+      <div class="tog on" id="t0poly"  onclick="tog(this,'s0poly')"><div class="tbox"></div><span class="tlabel">Control polygon</span></div>
+      <div class="tog on" id="t0tang"  onclick="tog(this,'s0tang')"><div class="tbox"></div><span class="tlabel">Tangent handles</span></div>
+      <div class="tog on" id="t0mark"  onclick="tog(this,'s0mark')"><div class="tbox"></div><span class="tlabel">t marker</span></div>
+      <div class="tog"    id="t0bbox"  onclick="tog(this,'s0bbox')"><div class="tbox"></div><span class="tlabel">Bounding box</span></div>
+      <div class="tog"    id="t0dc"    onclick="tog(this,'s0dc')"><div class="tbox"></div><span class="tlabel">De Casteljau steps</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">t Parameter</div>
+      <div class="slrow">
+        <div class="slhdr"><span class="slname">t value</span><span class="slval" id="p0tv">0.50</span></div>
+        <input type="range" id="sl0" min="0" max="100" value="50" oninput="onT0(this)">
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Degree</div>
+      <div class="dbrow">
+        <button class="dbtn" onclick="deg0(2)">2</button>
+        <button class="dbtn active" onclick="deg0(3)">3</button>
+        <button class="dbtn" onclick="deg0(4)">4</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Curve Splitting</div>
+      <p style="font-size:11px;color:var(--mid);margin-bottom:8px">Split at current t → two sub-curves shown in different ink weights</p>
+      <button class="btn" onclick="splitCurve()">Split at t = <span id="splitT">0.50</span></button>
+      <button class="btn" style="margin-top:5px" onclick="clearSplit()">Clear split</button>
+    </div>
+    <div class="sec">
+      <div class="stitle">Bounding Box</div>
+      <p style="font-size:11px;color:var(--mid);margin-bottom:8px">Tight AABB computed from curve extrema — used for collision detection</p>
+      <div class="tog on" id="t0bbox2" onclick="tog(this,'s0bbox');document.getElementById('t0bbox').classList.toggle('on',document.getElementById('t0bbox2').classList.contains('on'))"><div class="tbox"></div><span class="tlabel">Show bounding box</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Control Points</div>
+      <div class="cgrid" id="p0coords"></div>
+    </div>
+    <div class="sec"><button class="btn" onclick="reset0()">Reset</button></div>
+  </div>
+</div>
+
+<!-- ════════════════ PANE 1 — CURVE JOINING ══════════════════ -->
+<div class="main pane" id="p1">
+  <div class="cv-wrap" id="p1wrap">
+    <canvas id="c1"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p1mode">Mode: <strong>C¹</strong></div>
+      <div class="pill" id="p1segs">Segments: <strong>2</strong></div>
+    </div>
+    <div class="cv-hint">Drag any point · Join points snap based on continuity mode · Click canvas to add segment</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Continuity Mode</div>
+      <div class="controw">
+        <button class="cbtn"     onclick="setCont(0)">C⁰</button>
+        <button class="cbtn active" onclick="setCont(1)">C¹</button>
+        <button class="cbtn"     onclick="setCont(2)">G¹</button>
+      </div>
+      <div id="contDesc" style="margin-top:8px;font-size:11px;color:var(--mid)">Handles are collinear and equal length — perfectly smooth.</div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Overlays</div>
+      <div class="tog on" onclick="tog(this,'s1poly')"><div class="tbox"></div><span class="tlabel">Control polygons</span></div>
+      <div class="tog on" onclick="tog(this,'s1tang')"><div class="tbox"></div><span class="tlabel">Tangent handles</span></div>
+      <div class="tog on" onclick="tog(this,'s1joins')"><div class="tbox"></div><span class="tlabel">Join points</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Segments</div>
+      <div class="seglist" id="p1segl"></div>
+    </div>
+    <div class="sec">
+      <button class="btn" onclick="addSeg()">+ Add Segment</button>
+      <button class="btn" style="margin-top:5px" onclick="removeSeg()">− Remove Last</button>
+    </div>
+    <div class="sec"><button class="btn" onclick="reset1()">Reset</button></div>
+  </div>
+</div>
+
+<!-- ════════════════ PANE 2 — ANIMATION PATH ═════════════════ -->
+<div class="main pane" id="p2">
+  <div class="cv-wrap" id="p2wrap">
+    <canvas id="c2"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p2tp">t = <strong>0.00</strong></div>
+      <div class="pill" id="p2speed">speed: <strong>1.0×</strong></div>
+    </div>
+    <div class="cv-hint">Drag control points to reshape path · Object follows curve in real time</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Animation</div>
+      <div class="btn-row">
+        <button class="btn" id="playBtn" onclick="toggleAnim()">▶ Play</button>
+        <button class="btn" onclick="resetAnim()">⟳ Reset</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Speed</div>
+      <div class="slrow">
+        <div class="slhdr"><span class="slname">Multiplier</span><span class="slval" id="p2sv">1.0×</span></div>
+        <input type="range" id="sl2spd" min="1" max="40" value="10" oninput="setAnimSpeed(this)">
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Object</div>
+      <div class="btn-row" id="objBtns">
+        <button class="btn active" onclick="setObj(0,this)">Car</button>
+        <button class="btn" onclick="setObj(1,this)">Ball</button>
+        <button class="btn" onclick="setObj(2,this)">Arrow</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Overlays</div>
+      <div class="tog on" onclick="tog(this,'s2path')"><div class="tbox"></div><span class="tlabel">Show path</span></div>
+      <div class="tog on" onclick="tog(this,'s2poly')"><div class="tbox"></div><span class="tlabel">Control polygon</span></div>
+      <div class="tog on" onclick="tog(this,'s2tang')"><div class="tbox"></div><span class="tlabel">Tangent vector</span></div>
+      <div class="tog" onclick="tog(this,'s2trail')"><div class="tbox"></div><span class="tlabel">Motion trail</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Path Mode</div>
+      <div class="btn-row">
+        <button class="btn active" id="pathLoop" onclick="toggleLoop(this)">Loop: ON</button>
+        <button class="btn" onclick="reverseAnim()">Reverse</button>
+      </div>
+    </div>
+    <div class="sec"><button class="btn" onclick="reset2()">Reset Path</button></div>
+  </div>
+</div>
+
+<!-- ════════════════ PANE 3 — SVG BUILDER ════════════════════ -->
+<div class="main pane" id="p3">
+  <div class="cv-wrap" id="p3wrap">
+    <canvas id="c3"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p3info">Click to place points</div>
+    </div>
+    <div class="cv-hint">Click to add on-curve points · Handles auto-generated · Right-click to finish</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Draw Mode</div>
+      <div class="btn-row">
+        <button class="btn active" id="p3pen" onclick="setP3mode('pen',this)">Pen</button>
+        <button class="btn" id="p3edit" onclick="setP3mode('edit',this)">Edit</button>
+      </div>
+      <p style="font-size:11px;color:var(--mid);margin-top:8px" id="p3hint">Click to place points. Right-click or press Enter to finish path.</p>
+    </div>
+    <div class="sec">
+      <div class="stitle">Path Options</div>
+      <div class="tog" id="p3close" onclick="tog(this,'p3closed')"><div class="tbox"></div><span class="tlabel">Close path</span></div>
+      <div class="tog on" id="p3handles" onclick="tog(this,'p3showhnd')"><div class="tbox"></div><span class="tlabel">Show handles</span></div>
+      <div class="tog" id="p3fill" onclick="tog(this,'p3fillmode')"><div class="tbox"></div><span class="tlabel">Fill path</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">SVG Output</div>
+      <div class="svgout" id="svgout">— draw a path to generate SVG —</div>
+      <button class="btn" style="margin-top:6px" onclick="copySVG()">Copy SVG</button>
+      <button class="btn" style="margin-top:4px" onclick="clearP3()">Clear</button>
+    </div>
+    <div class="sec">
+      <div class="stitle">Stroke</div>
+      <div class="slrow">
+        <div class="slhdr"><span class="slname">Width</span><span class="slval" id="p3sw">2px</span></div>
+        <input type="range" id="sl3w" min="1" max="10" value="2" oninput="p3stroke=+this.value;document.getElementById('p3sw').textContent=this.value+'px';drawP3()">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════ PANE 4 — CAR BODY ══════════════════════ -->
+<div class="main pane" id="p4">
+  <div class="cv-wrap" id="p4wrap">
+    <canvas id="c4"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p4mode">Mode: <strong>Full profile</strong></div>
+    </div>
+    <div class="cv-hint">Drag control points to design the car profile · Symmetry axis auto-mirrors</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Design Mode</div>
+      <div class="btn-row" id="p4btns">
+        <button class="btn active" onclick="setCarMode(0,this)">Profile</button>
+        <button class="btn" onclick="setCarMode(1,this)">Cross-section</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Symmetry</div>
+      <div class="tog on" id="t4sym" onclick="tog(this,'s4sym')"><div class="tbox"></div><span class="tlabel">Horizontal symmetry</span></div>
+      <div class="tog" id="t4fill" onclick="tog(this,'s4fill')"><div class="tbox"></div><span class="tlabel">Fill body</span></div>
+      <div class="tog on" id="t4hull" onclick="tog(this,'s4hull')"><div class="tbox"></div><span class="tlabel">Show hull</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Presets</div>
+      <div class="btn-row">
+        <button class="btn" onclick="carPreset(0)">Sedan</button>
+        <button class="btn" onclick="carPreset(1)">Coupe</button>
+        <button class="btn" onclick="carPreset(2)">SUV</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Bézier Info</div>
+      <div style="font-size:11px;color:var(--mid);line-height:1.7">
+        This is how Renault (Bézier) and Citroën (de Casteljau) used these curves in the 1960s — smooth car bodies defined by a handful of control points instead of thousands of measurements.
+      </div>
+    </div>
+    <div class="sec"><button class="btn" onclick="reset4()">Reset</button></div>
+  </div>
+</div>
+
+<!-- ════════════════ PANE 5 — HANDWRITING ════════════════════ -->
+<div class="main pane" id="p5">
+  <div class="cv-wrap" id="p5wrap">
+    <canvas id="c5"></canvas>
+    <div class="pill-row">
+      <div class="pill" id="p5info">Draw: <strong>ready</strong></div>
+      <div class="pill" id="p5segs">Segments: <strong>0</strong></div>
+    </div>
+    <div class="cv-hint">Draw with mouse/touch · Release to auto-fit Bézier curves</div>
+  </div>
+  <div class="sb">
+    <div class="sec">
+      <div class="stitle">Draw</div>
+      <div class="btn-row">
+        <button class="btn active" id="p5drawbtn">Drawing</button>
+        <button class="btn" onclick="clearHW()">Clear</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Fit Smoothness</div>
+      <div class="slrow">
+        <div class="slhdr"><span class="slname">Tolerance</span><span class="slval" id="p5tol">4</span></div>
+        <input type="range" id="sl5tol" min="1" max="20" value="4" oninput="p5tol=+this.value;document.getElementById('p5tol').textContent=this.value;fitAndDraw5()">
+      </div>
+      <p style="font-size:11px;color:var(--mid);margin-top:6px">Lower = more segments, follows strokes closely.<br>Higher = fewer segments, smoother result.</p>
+    </div>
+    <div class="sec">
+      <div class="stitle">Overlays</div>
+      <div class="tog on" onclick="tog(this,'s5curve')"><div class="tbox"></div><span class="tlabel">Fitted Bézier curve</span></div>
+      <div class="tog" onclick="tog(this,'s5raw')"><div class="tbox"></div><span class="tlabel">Raw freehand stroke</span></div>
+      <div class="tog" onclick="tog(this,'s5pts')"><div class="tbox"></div><span class="tlabel">Control points</span></div>
+    </div>
+    <div class="sec">
+      <div class="stitle">Stroke Style</div>
+      <div class="slrow">
+        <div class="slhdr"><span class="slname">Width</span><span class="slval" id="p5sw">3</span></div>
+        <input type="range" id="sl5sw" min="1" max="10" value="3" oninput="p5sw=+this.value;document.getElementById('p5sw').textContent=this.value;fitAndDraw5()">
+      </div>
+    </div>
+    <div class="sec">
+      <div class="stitle">SVG Export</div>
+      <div class="svgout" id="hw5svg">— draw something to export —</div>
+      <button class="btn" style="margin-top:6px" onclick="copyHWSVG()">Copy SVG Path</button>
+    </div>
+  </div>
+</div>
+</div><!-- /shell -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// GLOBALS & HELPERS
+// ═══════════════════════════════════════════════════════════════
+const dpr = window.devicePixelRatio||1;
+const COLORS = ['#1A1A18','#4A4A46','#888880','#B5B2AA','#5A6E8C','#8C5A5A','#5A8C6E'];
+const SOFT = '#D8D5CE', PANEL = '#EEECE8', INK = '#1A1A18', MID = '#4A4A46', SOFTC = '#888880';
+
+// Global state maps
+const S = {}; // states per pane key
+
+function tog(el, key) {
+  el.classList.toggle('on');
+  S[key] = el.classList.contains('on');
+  redrawAll();
+}
+
+function setupCanvas(id, wrapId) {
+  const cv = document.getElementById(id);
+  const wrap = document.getElementById(wrapId);
+  const resize = () => {
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    cv.getContext('2d').scale(dpr, dpr);
+  };
+  resize();
+  return { cv, wrap, resize, ctx: () => cv.getContext('2d') };
+}
+
+// Bézier core
+function comb(n, k) {
+  let r = 1;
+  for (let i = 0; i < k; i++) r = r*(n-i)/(i+1);
+  return r;
+}
+function bernstein(n, i, t) {
+  return comb(n,i)*Math.pow(t,i)*Math.pow(1-t,n-i);
+}
+function deCast(pts, t) {
+  const levels = [pts.map(p=>({x:p.x,y:p.y}))];
+  let cur = levels[0];
+  while (cur.length > 1) {
+    const nxt = [];
+    for (let i=0;i<cur.length-1;i++) nxt.push({x:(1-t)*cur[i].x+t*cur[i+1].x, y:(1-t)*cur[i].y+t*cur[i+1].y});
+    levels.push(nxt); cur = nxt;
+  }
+  return {point:cur[0], levels};
+}
+function evalBez(pts, t) { return deCast(pts,t).point; }
+function convexHull(pts) {
+  if (pts.length < 3) return pts;
+  let h = pts.reduce((a,b)=>b.x<a.x?b:a);
+  const hull = []; let cur = h;
+  do {
+    hull.push(cur); let nxt = pts[0];
+    for (const p of pts) {
+      if (nxt===cur){nxt=p;continue;}
+      const c=(nxt.x-cur.x)*(p.y-cur.y)-(nxt.y-cur.y)*(p.x-cur.x);
+      if (c<0) nxt=p;
+    }
+    cur = nxt;
+  } while (cur!==h && hull.length<=pts.length);
+  return hull;
+}
+// Tight bounding box via derivative roots
+function tightBBox(pts) {
+  const N = 200; let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(let i=0;i<=N;i++){const p=evalBez(pts,i/N);minX=Math.min(minX,p.x);minY=Math.min(minY,p.y);maxX=Math.max(maxX,p.x);maxY=Math.max(maxY,p.y);}
+  return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
+}
+
+function drawGrid(ctx,W,H){
+  ctx.save();ctx.strokeStyle='#E8E5DF';ctx.lineWidth=.5;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  ctx.restore();
+}
+function drawPt(ctx,x,y,r,filled,color='#1A1A18'){
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+  if(filled){ctx.fillStyle=color;ctx.fill();}
+  else{ctx.fillStyle=PANEL;ctx.strokeStyle=SOFTC;ctx.lineWidth=1.5;ctx.fill();ctx.stroke();}
+  ctx.restore();
+}
+function sub(n){return String(n).split('').map(d=>'₀₁₂₃₄₅₆₇₈₉'[+d]).join('')}
+
+function dragSetup(cv, getPoints, setPoint, onDraw, hitRadius=18) {
+  let drag=null;
+  const pos = e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left),y:(e.clientY-r.top)}};
+  const near = p=>{let b=null,bd=hitRadius;getPoints().forEach((pt,i)=>{const d=Math.hypot(pt.x-p.x,pt.y-p.y);if(d<bd){b=i;bd=d;}});return b;};
+  cv.addEventListener('mousedown',e=>{drag=near(pos(e));cv.style.cursor=drag!==null?'grabbing':'default';});
+  cv.addEventListener('mousemove',e=>{
+    const p=pos(e);
+    if(drag!==null){setPoint(drag,p);onDraw();}
+    else cv.style.cursor=near(p)!==null?'grab':'default';
+  });
+  cv.addEventListener('mouseup',()=>{drag=null;cv.style.cursor='default';});
+  cv.addEventListener('mouseleave',()=>{drag=null;});
+  cv.addEventListener('touchstart',e=>{e.preventDefault();drag=near(pos(e.touches[0]));},{passive:false});
+  cv.addEventListener('touchmove',e=>{e.preventDefault();if(drag!==null){setPoint(drag,pos(e.touches[0]));onDraw();}},{passive:false});
+  cv.addEventListener('touchend',()=>{drag=null;});
+}
+
+function redrawAll(){draw0();draw1();draw2();draw3();draw4();draw5();}
+
+// ═══════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════
+let currentPane = 0;
+function go(n) {
+  document.querySelectorAll('.pane').forEach((p,i)=>p.classList.toggle('active',i===n));
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',i===n));
+  currentPane = n;
+  setTimeout(()=>{
+    [resize0,resize1,resize2,resize3,resize4,resize5][n]?.();
+    [draw0,draw1,draw2,draw3,draw4,draw5][n]?.();
+  },20);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 0 — INTERACTIVE CANVAS
+// ═══════════════════════════════════════════════════════════════
+let c0,ctx0,W0=0,H0=0;
+let p0pts=[], p0t=0.5, p0deg=3, p0split=null;
+S.s0hull=true;S.s0poly=true;S.s0tang=true;S.s0mark=true;S.s0bbox=false;S.s0dc=false;
+
+function defPts0(n,W,H){
+  const cx=W/2,cy=H/2,r=Math.min(W,H)*.28;
+  if(n===2)return[{x:cx-r,y:cy+r*.7},{x:cx,y:cy-r},{x:cx+r,y:cy+r*.7}];
+  if(n===3)return[{x:cx-r,y:cy+r*.7},{x:cx-r*.3,y:cy-r},{x:cx+r*.3,y:cy-r},{x:cx+r,y:cy+r*.7}];
+  return[{x:cx-r,y:cy+r*.7},{x:cx-r*.8,y:cy-r},{x:cx,y:cy+r*.3},{x:cx+r*.8,y:cy-r},{x:cx+r,y:cy+r*.7}];
+}
+
+function resize0(){
+  const wrap=document.getElementById('p0wrap');
+  W0=wrap.clientWidth;H0=wrap.clientHeight;
+  const cv=document.getElementById('c0');
+  cv.width=W0*dpr;cv.height=H0*dpr;cv.style.width=W0+'px';cv.style.height=H0+'px';
+  ctx0=cv.getContext('2d');ctx0.scale(dpr,dpr);
+  p0pts=defPts0(p0deg,W0,H0);p0split=null;draw0();
+}
+
+function reset0(){p0split=null;p0pts=defPts0(p0deg,W0,H0);draw0();}
+function deg0(n){
+  p0deg=n;p0split=null;
+  document.querySelectorAll('.dbtn').forEach((b,i)=>b.classList.toggle('active',[2,3,4][i]===n));
+  p0pts=defPts0(n,W0,H0);draw0();
+}
+function onT0(sl){
+  p0t=sl.value/100;
+  document.getElementById('p0tv').textContent=p0t.toFixed(2);
+  document.getElementById('splitT').textContent=p0t.toFixed(2);
+  document.getElementById('sl0').style.setProperty('--pct',(p0t*100)+'%');
+  draw0();
+}
+function splitCurve(){
+  const t=p0t, pts=p0pts;
+  // De Casteljau split: left = first points of each level, right = last points reversed
+  const n=pts.length-1;
+  const lvls=[pts.map(p=>({x:p.x,y:p.y}))];
+  let cur=lvls[0];
+  while(cur.length>1){
+    const nxt=[];
+    for(let i=0;i<cur.length-1;i++) nxt.push({x:(1-t)*cur[i].x+t*cur[i+1].x,y:(1-t)*cur[i].y+t*cur[i+1].y});
+    lvls.push(nxt);cur=nxt;
+  }
+  const left=lvls.map(l=>l[0]);
+  const right=lvls.map(l=>l[l.length-1]).reverse();
+  p0split={left,right};draw0();
+}
+function clearSplit(){p0split=null;draw0();}
+
+function draw0(){
+  if(!ctx0) return;
+  const ctx=ctx0,W=W0,H=H0,pts=p0pts,t=p0t;
+  ctx.clearRect(0,0,W,H);
+  drawGrid(ctx,W,H);
+
+  // Bounding box
+  if(S.s0bbox){
+    const bb=tightBBox(pts);
+    ctx.save();ctx.strokeStyle='#5A8C6E';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+    ctx.strokeRect(bb.x,bb.y,bb.w,bb.h);ctx.setLineDash([]);
+    ctx.fillStyle='rgba(90,140,110,.06)';ctx.fillRect(bb.x,bb.y,bb.w,bb.h);
+    ctx.font="10px 'JetBrains Mono',monospace";ctx.fillStyle='#5A8C6E';
+    ctx.fillText(`${Math.round(bb.w)} × ${Math.round(bb.h)}`,bb.x+4,bb.y-4);
+    document.getElementById('p0bbox').style.display='';
+    document.getElementById('p0bbox').innerHTML=`bbox: <strong>${Math.round(bb.w)}×${Math.round(bb.h)}</strong>`;
+    ctx.restore();
+  } else document.getElementById('p0bbox').style.display='none';
+
+  // Hull
+  if(S.s0hull){
+    const hull=convexHull(pts);
+    ctx.save();ctx.strokeStyle=SOFT;ctx.lineWidth=1;ctx.setLineDash([5,4]);
+    ctx.fillStyle='rgba(26,26,24,.035)';
+    ctx.beginPath();hull.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+  // Tangents
+  if(S.s0tang){
+    ctx.save();ctx.strokeStyle=SOFT;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);ctx.lineTo(pts[1].x,pts[1].y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pts[pts.length-2].x,pts[pts.length-2].y);ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);ctx.stroke();
+    ctx.restore();
+  }
+  // Polygon
+  if(S.s0poly){
+    ctx.save();ctx.strokeStyle='#B5B2AA';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+    ctx.beginPath();pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+    ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+  // De Casteljau
+  if(S.s0dc){
+    const {levels}=deCast(pts,t);
+    ctx.save();ctx.lineWidth=1.5;
+    ['#C8C5BE','#888880','#4A4A46','#1A1A18'].forEach((col,li)=>{
+      if(li>=levels.length-1)return;
+      const lv=levels[li+1];
+      ctx.strokeStyle=col;ctx.beginPath();
+      lv.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();
+      lv.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fillStyle=PANEL;ctx.strokeStyle=col;ctx.fill();ctx.stroke();});
+    });ctx.restore();
+  }
+  // Split curves
+  if(p0split){
+    const {left,right}=p0split;
+    ctx.save();
+    ctx.strokeStyle='#5A6E8C';ctx.lineWidth=3;ctx.lineCap='round';
+    ctx.beginPath();for(let i=0;i<=200;i++){const p=evalBez(left,i/200);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}ctx.stroke();
+    ctx.strokeStyle='#8C5A5A';ctx.lineWidth=3;
+    ctx.beginPath();for(let i=0;i<=200;i++){const p=evalBez(right,i/200);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.save();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();for(let i=0;i<=300;i++){const p=evalBez(pts,i/300);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}ctx.stroke();ctx.restore();
+  }
+  // t marker
+  if(S.s0mark){
+    const bp=evalBez(pts,t);
+    ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=.7;ctx.setLineDash([3,4]);
+    ctx.beginPath();ctx.moveTo(bp.x,0);ctx.lineTo(bp.x,H);ctx.stroke();ctx.setLineDash([]);
+    drawPt(ctx,bp.x,bp.y,7,true);
+    ctx.font="500 11px 'JetBrains Mono',monospace";ctx.fillStyle=INK;
+    ctx.fillText(`t=${t.toFixed(2)}`,bp.x+10,bp.y-7);ctx.restore();
+    document.getElementById('p0t').innerHTML=`t = <strong>${t.toFixed(2)}</strong>`;
+    document.getElementById('p0bt').innerHTML=`B(t) = <strong>(${Math.round(bp.x)}, ${Math.round(bp.y)})</strong>`;
+  }
+  // Points
+  pts.forEach((p,i)=>{
+    const ep=i===0||i===pts.length-1;
+    drawPt(ctx,p.x,p.y,ep?8:6,ep);
+    ctx.save();ctx.font=`italic 13px 'EB Garamond',serif`;ctx.fillStyle=ep?INK:SOFTC;
+    ctx.fillText(`P${sub(i)}`,p.x+(p.x>W*.5?10:-20),p.y+(p.y>H*.5?14:-8));ctx.restore();
+  });
+  // Coords
+  const g=document.getElementById('p0coords');
+  g.innerHTML=pts.map((p,i)=>`<div class="ccard"><div class="cname">P${sub(i)}</div><div class="cval">(${Math.round(p.x)}, ${Math.round(p.y)})</div></div>`).join('');
+}
+
+// Drag for pane 0
+document.addEventListener('DOMContentLoaded',()=>{
+  resize0();
+  const cv=document.getElementById('c0');
+  dragSetup(cv,()=>p0pts,(i,p)=>{p0pts[i].x=Math.max(0,Math.min(W0,p.x));p0pts[i].y=Math.max(0,Math.min(H0,p.y));},draw0);
+  document.getElementById('sl0').style.setProperty('--pct','50%');
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 1 — CURVE JOINING
+// ═══════════════════════════════════════════════════════════════
+let c1,ctx1,W1=0,H1=0;
+let segs1=[], contMode=1; // 0=C0, 1=C1, 2=G1
+S.s1poly=true;S.s1tang=true;S.s1joins=true;
+const CONTDESC=['Positions match. Tangent directions may differ — a kink may be visible at the join.','Handles are collinear and equal length — perfectly smooth tangent.','Handles are collinear but may differ in length — visually smooth, used in typography.'];
+
+function resize1(){
+  const wrap=document.getElementById('p1wrap');
+  W1=wrap.clientWidth;H1=wrap.clientHeight;
+  const cv=document.getElementById('c1');
+  cv.width=W1*dpr;cv.height=H1*dpr;cv.style.width=W1+'px';cv.style.height=H1+'px';
+  ctx1=cv.getContext('2d');ctx1.scale(dpr,dpr);
+  reset1();
+}
+function mkSeg(ax,ay,bx,by){
+  const mx=(ax+bx)/2,my=(ay+by)/2;
+  const dx=bx-ax,dy=by-ay;
+  return[{x:ax,y:ay},{x:ax+dx*.3-dy*.2,y:ay+dy*.3+dx*.2},{x:bx-dx*.3-dy*.2,y:by-dy*.3+dx*.2},{x:bx,y:by}];
+}
+function reset1(){
+  const cx=W1/2,cy=H1/2,r=W1*.28;
+  segs1=[mkSeg(cx-r,cy+40,cx,cy-60),mkSeg(cx,cy-60,cx+r,cy+40)];
+  applyJoinConstraints();draw1();updateSegList1();
+}
+function addSeg(){
+  if(segs1.length>=5)return;
+  const last=segs1[segs1.length-1];
+  const lp=last[last.length-1];
+  const lp2=last[last.length-2];
+  const dx=lp.x-lp2.x,dy=lp.y-lp2.y;
+  const len=Math.hypot(dx,dy)||1;
+  const nx=lp.x+len*.6,ny=lp.y;
+  segs1.push(mkSeg(lp.x,lp.y,nx,ny));
+  applyJoinConstraints();draw1();updateSegList1();
+}
+function removeSeg(){if(segs1.length>1){segs1.pop();draw1();updateSegList1();}}
+
+function setCont(n){
+  contMode=n;
+  document.querySelectorAll('.cbtn').forEach((b,i)=>b.classList.toggle('active',i===n));
+  document.getElementById('contDesc').textContent=CONTDESC[n];
+  applyJoinConstraints();draw1();
+  document.getElementById('p1mode').innerHTML=`Mode: <strong>${['C⁰','C¹','G¹'][n]}</strong>`;
+}
+
+function applyJoinConstraints(){
+  for(let s=0;s<segs1.length-1;s++){
+    const A=segs1[s], B=segs1[s+1];
+    // C0: ensure shared endpoint
+    B[0].x=A[3].x; B[0].y=A[3].y;
+    if(contMode===0) continue;
+    // incoming tangent direction at join
+    const dx=A[3].x-A[2].x, dy=A[3].y-A[2].y;
+    const len=Math.hypot(dx,dy)||1;
+    if(contMode===1){
+      // C1: outgoing handle = mirror of incoming (same length)
+      B[1].x=A[3].x+dx; B[1].y=A[3].y+dy;
+    } else {
+      // G1: outgoing handle = same direction, preserve its own length
+      const outLen=Math.hypot(B[1].x-B[0].x,B[1].y-B[0].y)||len;
+      B[1].x=A[3].x+(dx/len)*outLen; B[1].y=A[3].y+(dy/len)*outLen;
+    }
+  }
+}
+
+function draw1(){
+  if(!ctx1)return;
+  const ctx=ctx1,W=W1,H=H1;
+  ctx.clearRect(0,0,W,H);
+  drawGrid(ctx,W,H);
+  const cols=COLORS;
+  segs1.forEach((seg,si)=>{
+    const col=cols[si%cols.length];
+    if(S.s1poly){
+      ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+      ctx.beginPath();seg.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+      ctx.stroke();ctx.setLineDash([]);ctx.restore();
+    }
+    if(S.s1tang){
+      ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=1;
+      [[0,1],[2,3]].forEach(([a,b])=>{
+        ctx.beginPath();ctx.moveTo(seg[a].x,seg[a].y);ctx.lineTo(seg[b].x,seg[b].y);ctx.stroke();
+      });ctx.restore();
+    }
+    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();for(let i=0;i<=200;i++){const p=evalBez(seg,i/200);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}
+    ctx.stroke();ctx.restore();
+    // handles
+    [1,2].forEach(j=>{drawPt(ctx,seg[j].x,seg[j].y,5,false);});
+  });
+  // endpoints
+  segs1.forEach((seg,si)=>{
+    if(si===0) drawPt(ctx,seg[0].x,seg[0].y,8,true);
+    drawPt(ctx,seg[3].x,seg[3].y,8,true);
+  });
+  // join markers
+  if(S.s1joins){
+    for(let s=0;s<segs1.length-1;s++){
+      const p=segs1[s][3];
+      ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,10,0,Math.PI*2);
+      ctx.strokeStyle=['#8C5A5A','#5A8C6E','#5A6E8C'][contMode];ctx.lineWidth=2;
+      ctx.stroke();
+      ctx.font="bold 10px 'JetBrains Mono',monospace";ctx.fillStyle=['#8C5A5A','#5A6E8C','#5A6E8C'][contMode];
+      ctx.fillText(['C⁰','C¹','G¹'][contMode],p.x-8,p.y+14);ctx.restore();
+    }
+  }
+  document.getElementById('p1segs').innerHTML=`Segments: <strong>${segs1.length}</strong>`;
+}
+
+function updateSegList1(){
+  const el=document.getElementById('p1segl');
+  el.innerHTML=segs1.map((s,i)=>`<div class="segitem active"><div class="segdot" style="background:${COLORS[i%COLORS.length]}"></div><span class="seglabel">Seg ${i+1}</span></div>`).join('');
+}
+
+// Drag pane 1
+document.addEventListener('DOMContentLoaded',()=>{
+  resize1();
+  const cv=document.getElementById('c1');
+  const allPts=()=>segs1.flatMap(s=>s);
+  let dragSeg=null,dragIdx=null;
+  const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left),y:(e.clientY-r.top)}};
+  const near=p=>{
+    let bs=null,bi=null,bd=18;
+    segs1.forEach((seg,si)=>seg.forEach((pt,pi)=>{
+      const d=Math.hypot(pt.x-p.x,pt.y-p.y);
+      if(d<bd){bs=si;bi=pi;bd=d;}
+    }));
+    return{si:bs,pi:bi};
+  };
+  cv.addEventListener('mousedown',e=>{const n=near(pos(e));dragSeg=n.si;dragIdx=n.pi;});
+  cv.addEventListener('mousemove',e=>{
+    const p=pos(e);
+    if(dragSeg!==null&&dragIdx!==null){
+      segs1[dragSeg][dragIdx].x=p.x;segs1[dragSeg][dragIdx].y=p.y;
+      applyJoinConstraints();draw1();
+    }
+  });
+  cv.addEventListener('mouseup',()=>{dragSeg=null;dragIdx=null;});
+  cv.addEventListener('mouseleave',()=>{dragSeg=null;dragIdx=null;});
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 2 — ANIMATION PATH
+// ═══════════════════════════════════════════════════════════════
+let c2,ctx2,W2=0,H2=0;
+let p2pts=[],animT=0,animDir=1,animPlaying=false,animSpeed=0.001,animRaf=null;
+let animLoop=true,animObj=0,trail2=[];
+S.s2path=true;S.s2poly=true;S.s2tang=true;S.s2trail=false;
+
+function resize2(){
+  const wrap=document.getElementById('p2wrap');
+  W2=wrap.clientWidth;H2=wrap.clientHeight;
+  const cv=document.getElementById('c2');
+  cv.width=W2*dpr;cv.height=H2*dpr;cv.style.width=W2+'px';cv.style.height=H2+'px';
+  ctx2=cv.getContext('2d');ctx2.scale(dpr,dpr);
+  reset2();
+}
+function reset2(){
+  const cx=W2/2,cy=H2/2,r=W2*.3,ry=H2*.25;
+  p2pts=[{x:cx-r,y:cy+ry*.4},{x:cx-r*.4,y:cy-ry},{x:cx+r*.4,y:cy-ry},{x:cx+r,y:cy+ry*.4}];
+  animT=0;trail2=[];draw2();
+}
+function setObj(n,el){animObj=n;document.querySelectorAll('#objBtns .btn').forEach((b,i)=>b.classList.toggle('active',i===n));}
+function toggleLoop(el){animLoop=!animLoop;el.textContent='Loop: '+(animLoop?'ON':'OFF');el.classList.toggle('active',animLoop);}
+function setAnimSpeed(sl){animSpeed=sl.value/10000;document.getElementById('p2sv').textContent=(sl.value/10).toFixed(1)+'×';document.getElementById('p2speed').innerHTML=`speed: <strong>${(sl.value/10).toFixed(1)}×</strong>`;}
+function toggleAnim(){
+  animPlaying=!animPlaying;
+  document.getElementById('playBtn').textContent=animPlaying?'⏸ Pause':'▶ Play';
+  if(animPlaying) animLoop2();
+}
+function resetAnim(){animT=0;animDir=1;trail2=[];draw2();}
+function reverseAnim(){animDir*=-1;}
+function animLoop2(){
+  if(!animPlaying){return;}
+  animT+=animSpeed*animDir;
+  if(animT>=1){if(animLoop){animT=0;}else{animT=1;animPlaying=false;document.getElementById('playBtn').textContent='▶ Play';}}
+  if(animT<0){if(animLoop){animT=1;}else{animT=0;animPlaying=false;document.getElementById('playBtn').textContent='▶ Play';}}
+  if(S.s2trail){trail2.push({...evalBez(p2pts,animT)});if(trail2.length>200)trail2.shift();}
+  draw2();
+  if(animPlaying) requestAnimationFrame(animLoop2);
+}
+function drawCar(ctx,x,y,angle,size){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  ctx.fillStyle=INK;
+  // body
+  ctx.beginPath();ctx.ellipse(0,0,size*.9,size*.4,0,0,Math.PI*2);ctx.fill();
+  // cabin
+  ctx.fillStyle=SOFTC;ctx.beginPath();ctx.ellipse(-size*.05,-size*.32,size*.45,size*.28,0,0,Math.PI*2);ctx.fill();
+  // wheels
+  ctx.fillStyle=INK;
+  [-.55,.55].forEach(ox=>{ctx.beginPath();ctx.arc(ox*size,size*.35,size*.2,0,Math.PI*2);ctx.fill();ctx.fillStyle=PANEL;ctx.beginPath();ctx.arc(ox*size,size*.35,size*.1,0,Math.PI*2);ctx.fill();ctx.fillStyle=INK;});
+  ctx.restore();
+}
+function drawBall(ctx,x,y,size){
+  ctx.save();ctx.translate(x,y);
+  ctx.beginPath();ctx.arc(0,0,size*.6,0,Math.PI*2);ctx.fillStyle=INK;ctx.fill();
+  ctx.beginPath();ctx.arc(-size*.15,-size*.15,size*.18,0,Math.PI*2);ctx.fillStyle='rgba(247,246,243,.25)';ctx.fill();
+  ctx.restore();
+}
+function drawArrow(ctx,x,y,angle,size){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  ctx.fillStyle=INK;ctx.beginPath();
+  ctx.moveTo(size,0);ctx.lineTo(-size*.6,size*.55);ctx.lineTo(-size*.3,0);ctx.lineTo(-size*.6,-size*.55);ctx.closePath();ctx.fill();
+  ctx.restore();
+}
+function draw2(){
+  if(!ctx2)return;
+  const ctx=ctx2,W=W2,H=H2,pts=p2pts,t=animT;
+  ctx.clearRect(0,0,W,H);drawGrid(ctx,W,H);
+  // trail
+  if(S.s2trail&&trail2.length>1){
+    ctx.save();ctx.strokeStyle='rgba(26,26,24,.15)';ctx.lineWidth=2;ctx.lineCap='round';
+    ctx.beginPath();trail2.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();ctx.restore();
+  }
+  // path
+  if(S.s2path){
+    ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=2;ctx.lineCap='round';ctx.setLineDash([5,4]);
+    ctx.beginPath();for(let i=0;i<=300;i++){const p=evalBez(pts,i/300);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}
+    ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+  // polygon
+  if(S.s2poly){
+    ctx.save();ctx.strokeStyle='#D8D5CE';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    ctx.beginPath();pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+  // progress on path (solid portion)
+  ctx.save();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.lineCap='round';
+  ctx.beginPath();for(let i=0;i<=Math.round(t*300);i++){const p=evalBez(pts,i/300);i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);}ctx.stroke();ctx.restore();
+  // tangent vector at t
+  if(S.s2tang&&t>0&&t<1){
+    const eps=0.01,p0=evalBez(pts,Math.max(0,t-eps)),p1=evalBez(pts,Math.min(1,t+eps));
+    const dx=p1.x-p0.x,dy=p1.y-p0.y,len=Math.hypot(dx,dy)||1;
+    const tx=p0.x+dx/len*50,ty=p0.y+dy/len*50;
+    ctx.save();ctx.strokeStyle='#5A6E8C';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(tx,ty);ctx.stroke();ctx.restore();
+  }
+  // control points
+  pts.forEach((p,i)=>{const ep=i===0||i===pts.length-1;drawPt(ctx,p.x,p.y,ep?7:5,ep);});
+  // animated object
+  const bp=evalBez(pts,t);
+  const eps=0.008,pp=evalBez(pts,Math.max(0,t-eps)),pn=evalBez(pts,Math.min(1,t+eps));
+  const angle=Math.atan2(pn.y-pp.y,pn.x-pp.x);
+  const sz=18;
+  if(animObj===0) drawCar(ctx,bp.x,bp.y,angle,sz);
+  else if(animObj===1) drawBall(ctx,bp.x,bp.y,sz);
+  else drawArrow(ctx,bp.x,bp.y,angle,sz);
+  document.getElementById('p2tp').innerHTML=`t = <strong>${t.toFixed(3)}</strong>`;
+}
+// Drag pane 2
+document.addEventListener('DOMContentLoaded',()=>{
+  resize2();
+  dragSetup(document.getElementById('c2'),()=>p2pts,(i,p)=>{p2pts[i].x=Math.max(0,Math.min(W2,p.x));p2pts[i].y=Math.max(0,Math.min(H2,p.y));},draw2);
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 3 — SVG PATH BUILDER
+// ═══════════════════════════════════════════════════════════════
+let c3,ctx3,W3=0,H3=0;
+let p3pts=[],p3mode='pen',p3closed=false,p3showhnd=true,p3fillmode=false,p3stroke=2;
+let p3drag=null,p3hovered=null;
+S.p3closed=false;S.p3showhnd=true;S.p3fillmode=false;
+
+function resize3(){
+  const wrap=document.getElementById('p3wrap');W3=wrap.clientWidth;H3=wrap.clientHeight;
+  const cv=document.getElementById('c3');cv.width=W3*dpr;cv.height=H3*dpr;cv.style.width=W3+'px';cv.style.height=H3+'px';
+  ctx3=cv.getContext('2d');ctx3.scale(dpr,dpr);drawP3();
+}
+function clearP3(){p3pts=[];drawP3();updateSVG();}
+function setP3mode(m,el){p3mode=m;document.getElementById('p3pen').classList.toggle('active',m==='pen');document.getElementById('p3edit').classList.toggle('active',m==='edit');}
+
+// Auto-generate cubic Bézier handles between on-curve points (Catmull-Rom style)
+function catmullHandles(pts){
+  if(pts.length<2)return pts.map(p=>({x:p.x,y:p.y,h1:{x:p.x,y:p.y},h2:{x:p.x,y:p.y}}));
+  return pts.map((p,i)=>{
+    const prev=pts[Math.max(0,i-1)],next=pts[Math.min(pts.length-1,i+1)];
+    const tx=(next.x-prev.x)*.3,ty=(next.y-prev.y)*.3;
+    return{x:p.x,y:p.y,h1:{x:p.x-tx,y:p.y-ty},h2:{x:p.x+tx,y:p.y+ty}};
+  });
+}
+function drawP3(){
+  if(!ctx3)return;
+  const ctx=ctx3,W=W3,H=H3;
+  ctx.clearRect(0,0,W,H);drawGrid(ctx,W,H);
+  if(p3pts.length<2){
+    ctx.save();ctx.fillStyle=SOFTC;ctx.font="13px 'DM Sans',sans-serif";ctx.textAlign='center';
+    ctx.fillText('Click to place points · Right-click or Enter to finish',W/2,H/2);ctx.restore();
+    return;
+  }
+  const hp=catmullHandles(p3pts);
+  // handles
+  if(S.p3showhnd||p3showhnd){
+    ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=1;
+    hp.forEach((p,i)=>{
+      if(i>0){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.h1.x,p.h1.y);ctx.stroke();}
+      if(i<hp.length-1){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.h2.x,p.h2.y);ctx.stroke();}
+    });
+    hp.forEach(p=>{drawPt(ctx,p.h1.x,p.h1.y,4,false);drawPt(ctx,p.h2.x,p.h2.y,4,false);});
+    ctx.restore();
+  }
+  // path
+  ctx.save();
+  if(S.p3fillmode||p3fillmode){ctx.fillStyle='rgba(26,26,24,.1)';}
+  ctx.strokeStyle=INK;ctx.lineWidth=p3stroke;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();
+  ctx.moveTo(hp[0].x,hp[0].y);
+  for(let i=0;i<hp.length-1;i++){
+    ctx.bezierCurveTo(hp[i].h2.x,hp[i].h2.y,hp[i+1].h1.x,hp[i+1].h1.y,hp[i+1].x,hp[i+1].y);
+  }
+  if(S.p3closed||p3closed){
+    ctx.bezierCurveTo(hp[hp.length-1].h2.x,hp[hp.length-1].h2.y,hp[0].h1.x,hp[0].h1.y,hp[0].x,hp[0].y);
+    ctx.closePath();
+  }
+  if(S.p3fillmode||p3fillmode) ctx.fill();
+  ctx.stroke();ctx.restore();
+  // on-curve points
+  hp.forEach((p,i)=>drawPt(ctx,p.x,p.y,6,true));
+  updateSVG();
+}
+function updateSVG(){
+  if(p3pts.length<2){document.getElementById('svgout').textContent='— draw a path to generate SVG —';return;}
+  const hp=catmullHandles(p3pts);
+  let d=`M ${r2(hp[0].x)} ${r2(hp[0].y)}`;
+  for(let i=0;i<hp.length-1;i++){
+    d+=` C ${r2(hp[i].h2.x)} ${r2(hp[i].h2.y)}, ${r2(hp[i+1].h1.x)} ${r2(hp[i+1].h1.y)}, ${r2(hp[i+1].x)} ${r2(hp[i+1].y)}`;
+  }
+  if(S.p3closed||p3closed) d+=` C ${r2(hp[hp.length-1].h2.x)} ${r2(hp[hp.length-1].h2.y)}, ${r2(hp[0].h1.x)} ${r2(hp[0].h1.y)}, ${r2(hp[0].x)} ${r2(hp[0].y)} Z`;
+  const fill=(S.p3fillmode||p3fillmode)?'rgba(26,26,24,0.1)':'none';
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg"\n  width="${W3}" height="${H3}">\n  <path\n    d="${d}"\n    fill="${fill}"\n    stroke="#1A1A18"\n    stroke-width="${p3stroke}"\n    stroke-linecap="round"\n  />\n</svg>`;
+  document.getElementById('svgout').textContent=svg;
+  document.getElementById('p3info').innerHTML=`Points: <strong>${p3pts.length}</strong>`;
+}
+function r2(n){return Math.round(n*10)/10;}
+function copySVG(){navigator.clipboard?.writeText(document.getElementById('svgout').textContent);}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  resize3();
+  const cv=document.getElementById('c3');
+  cv.addEventListener('click',e=>{
+    if(p3mode!=='pen')return;
+    const r=cv.getBoundingClientRect();
+    p3pts.push({x:e.clientX-r.left,y:e.clientY-r.top});
+    drawP3();
+  });
+  cv.addEventListener('contextmenu',e=>{e.preventDefault();if(p3pts.length>=2)drawP3();});
+  document.addEventListener('keydown',e=>{if(e.key==='Enter'&&currentPane===3)drawP3();});
+  cv.addEventListener('mousedown',e=>{
+    if(p3mode!=='edit')return;
+    const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+    p3drag=null;
+    p3pts.forEach((p,i)=>{if(Math.hypot(p.x-mx,p.y-my)<14)p3drag=i;});
+  });
+  cv.addEventListener('mousemove',e=>{
+    if(p3drag===null||p3mode!=='edit')return;
+    const r=cv.getBoundingClientRect();
+    p3pts[p3drag].x=e.clientX-r.left;p3pts[p3drag].y=e.clientY-r.top;drawP3();
+  });
+  cv.addEventListener('mouseup',()=>p3drag=null);
+});
+function copyHWSVG(){navigator.clipboard?.writeText(document.getElementById('hw5svg').textContent);}
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 4 — CAR BODY DESIGN
+// ═══════════════════════════════════════════════════════════════
+let c4,ctx4,W4=0,H4=0;
+let carPts=[],carMode=0;
+S.s4sym=true;S.s4fill=false;S.s4hull=true;
+const PRESETS=[
+  // sedan profile top curve
+  [[.08,.72],[.18,.38],[.35,.2],[.52,.18],[.7,.22],[.82,.5],[.92,.72]],
+  // coupe
+  [[.08,.72],[.15,.42],[.3,.15],[.48,.14],[.68,.26],[.82,.52],[.92,.72]],
+  // SUV
+  [[.08,.72],[.18,.35],[.3,.22],[.5,.2],[.7,.22],[.82,.38],[.92,.72]],
+];
+
+function resize4(){
+  const wrap=document.getElementById('p4wrap');W4=wrap.clientWidth;H4=wrap.clientHeight;
+  const cv=document.getElementById('c4');cv.width=W4*dpr;cv.height=H4*dpr;cv.style.width=W4+'px';cv.style.height=H4+'px';
+  ctx4=cv.getContext('2d');ctx4.scale(dpr,dpr);
+  carPreset(0);
+}
+function setCarMode(n,el){carMode=n;document.querySelectorAll('#p4btns .btn').forEach((b,i)=>b.classList.toggle('active',i===n));draw4();}
+function carPreset(n){
+  const base=PRESETS[n];
+  carPts=base.map(([rx,ry])=>({x:rx*W4,y:ry*H4}));
+  draw4();
+}
+function reset4(){carPreset(0);}
+
+function draw4(){
+  if(!ctx4)return;
+  const ctx=ctx4,W=W4,H=H4;
+  ctx.clearRect(0,0,W,H);drawGrid(ctx,W,H);
+  const hp=catmullHandles(carPts);
+  // symmetry axis
+  if(S.s4sym){
+    const midY=carPts.reduce((s,p)=>s+p.y,0)/carPts.length;
+    ctx.save();ctx.strokeStyle='#D8D5CE';ctx.lineWidth=.8;ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(0,midY);ctx.lineTo(W,midY);ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+  // convex hull
+  if(S.s4hull){
+    const hull=convexHull(carPts);
+    ctx.save();ctx.strokeStyle=SOFT;ctx.lineWidth=.8;ctx.setLineDash([4,4]);
+    ctx.fillStyle='rgba(26,26,24,.025)';
+    ctx.beginPath();hull.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);ctx.restore();
+  }
+
+  const drawCurve=(pts,yFlip)=>{
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x,yFlip?mirY(pts[0].y):pts[0].y);
+    for(let i=0;i<hp.length-1;i++){
+      const p=hp[i],n=hp[i+1];
+      const y1=yFlip?mirY(p.h2.y):p.h2.y,y2=yFlip?mirY(n.h1.y):n.h1.y,y3=yFlip?mirY(n.y):n.y;
+      ctx.bezierCurveTo(p.h2.x,y1,n.h1.x,y2,n.x,y3);
+    }
+  };
+  const midY=carPts.reduce((s,p)=>s+p.y,0)/carPts.length;
+  const mirY=y=>midY*2-y;
+
+  if(S.s4fill){
+    ctx.save();
+    drawCurve(carPts,false);
+    if(S.s4sym){
+      const last=hp[hp.length-1],first=hp[0];
+      ctx.bezierCurveTo(last.h2.x,mirY(last.h2.y),first.h1.x,mirY(first.h1.y),first.x,mirY(first.y));
+      for(let i=hp.length-2;i>=0;i--){
+        const p=hp[i+1],n=hp[i];
+        ctx.bezierCurveTo(p.h1.x,mirY(p.h1.y),n.h2.x,mirY(n.h2.y),n.x,mirY(n.y));
+      }
+    }
+    ctx.closePath();ctx.fillStyle='rgba(26,26,24,.1)';ctx.fill();ctx.restore();
+  }
+
+  // top profile
+  ctx.save();ctx.strokeStyle=INK;ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';
+  drawCurve(carPts,false);ctx.stroke();
+
+  // mirrored bottom
+  if(S.s4sym){
+    ctx.beginPath();
+    ctx.moveTo(hp[0].x,mirY(hp[0].y));
+    for(let i=0;i<hp.length-1;i++){
+      const p=hp[i],n=hp[i+1];
+      ctx.bezierCurveTo(p.h2.x,mirY(p.h2.y),n.h1.x,mirY(n.h1.y),n.x,mirY(n.y));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // control points + handles
+  ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=1;
+  hp.forEach((p,i)=>{
+    if(i>0){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.h1.x,p.h1.y);ctx.stroke();}
+    if(i<hp.length-1){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.h2.x,p.h2.y);ctx.stroke();}
+  });
+  ctx.restore();
+  hp.forEach((p,i)=>{drawPt(ctx,p.x,p.y,7,true);});
+  hp.forEach(p=>{drawPt(ctx,p.h1.x,p.h1.y,4,false);drawPt(ctx,p.h2.x,p.h2.y,4,false);});
+
+  // label
+  ctx.save();ctx.font="italic 12px 'EB Garamond',serif";ctx.fillStyle=SOFTC;
+  ctx.fillText('Top profile — drag points to reshape',14,H-12);ctx.restore();
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  resize4();
+  const cv=document.getElementById('c4');
+  let drag4=null;
+  const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+  cv.addEventListener('mousedown',e=>{const p=pos(e);drag4=null;carPts.forEach((pt,i)=>{if(Math.hypot(pt.x-p.x,pt.y-p.y)<16)drag4=i;});});
+  cv.addEventListener('mousemove',e=>{if(drag4===null)return;const p=pos(e);carPts[drag4].x=p.x;carPts[drag4].y=p.y;draw4();});
+  cv.addEventListener('mouseup',()=>drag4=null);
+  cv.addEventListener('mouseleave',()=>drag4=null);
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PANE 5 — HANDWRITING
+// ═══════════════════════════════════════════════════════════════
+let c5,ctx5,W5=0,H5=0;
+let rawStrokes=[],currentStroke=[],isDrawing5=false,fittedSegs=[];
+let p5tol=4,p5sw=3;
+S.s5curve=true;S.s5raw=false;S.s5pts=false;
+
+function resize5(){
+  const wrap=document.getElementById('p5wrap');W5=wrap.clientWidth;H5=wrap.clientHeight;
+  const cv=document.getElementById('c5');cv.width=W5*dpr;cv.height=H5*dpr;cv.style.width=W5+'px';cv.style.height=H5+'px';
+  ctx5=cv.getContext('2d');ctx5.scale(dpr,dpr);draw5();
+}
+function clearHW(){rawStrokes=[];currentStroke=[];fittedSegs=[];draw5();document.getElementById('hw5svg').textContent='— draw something to export —';document.getElementById('p5segs').innerHTML='Segments: <strong>0</strong>';}
+
+// Ramer-Douglas-Peucker simplification
+function rdp(pts,eps){
+  if(pts.length<3)return pts;
+  let maxD=0,idx=0;
+  for(let i=1;i<pts.length-1;i++){
+    const d=ptLineDist(pts[i],pts[0],pts[pts.length-1]);
+    if(d>maxD){maxD=d;idx=i;}
+  }
+  if(maxD>eps){
+    const l=rdp(pts.slice(0,idx+1),eps);
+    const r=rdp(pts.slice(idx),eps);
+    return [...l.slice(0,-1),...r];
+  }
+  return[pts[0],pts[pts.length-1]];
+}
+function ptLineDist(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  if(dx===0&&dy===0)return Math.hypot(p.x-a.x,p.y-a.y);
+  const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy);
+  const tc=Math.max(0,Math.min(1,t));
+  return Math.hypot(p.x-(a.x+tc*dx),p.y-(a.y+tc*dy));
+}
+
+function fitBezierToStroke(pts){
+  // Fit cubic Bézier segments to a simplified polyline using Catmull-Rom
+  if(pts.length<2)return[];
+  const segs=[];
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    const t=.3;
+    const h1={x:p1.x+(p2.x-p0.x)*t,y:p1.y+(p2.y-p0.y)*t};
+    const h2={x:p2.x-(p3.x-p1.x)*t,y:p2.y-(p3.y-p1.y)*t};
+    segs.push([{...p1},h1,h2,{...p2}]);
+  }
+  return segs;
+}
+
+function fitAndDraw5(){
+  fittedSegs=rawStrokes.map(stroke=>{
+    const simp=rdp(stroke,p5tol);
+    return fitBezierToStroke(simp);
+  });
+  draw5();
+  updateHWSVG();
+}
+
+function draw5(){
+  if(!ctx5)return;
+  const ctx=ctx5,W=W5,H=H5;
+  ctx.clearRect(0,0,W,H);drawGrid(ctx,W,H);
+  if(rawStrokes.length===0&&currentStroke.length===0){
+    ctx.save();ctx.fillStyle=SOFTC;ctx.font="13px 'DM Sans',sans-serif";ctx.textAlign='center';
+    ctx.fillText('Draw here with mouse or touch',W/2,H/2-8);
+    ctx.fillText('Release to see Bézier curve fit',W/2,H/2+12);ctx.restore();
+    return;
+  }
+  // raw strokes
+  if(S.s5raw){
+    ctx.save();ctx.strokeStyle='rgba(136,136,128,.35)';ctx.lineWidth=1;ctx.lineCap='round';ctx.lineJoin='round';
+    rawStrokes.forEach(s=>{ctx.beginPath();s.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();});
+    if(currentStroke.length>1){ctx.beginPath();currentStroke.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();}
+    ctx.restore();
+  }
+  // current raw stroke (live)
+  if(isDrawing5&&currentStroke.length>1){
+    ctx.save();ctx.strokeStyle='rgba(26,26,24,.3)';ctx.lineWidth=p5sw;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();currentStroke.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.stroke();ctx.restore();
+  }
+  // fitted Bézier
+  if(S.s5curve){
+    fittedSegs.forEach(segs=>{
+      ctx.save();ctx.strokeStyle=INK;ctx.lineWidth=p5sw;ctx.lineCap='round';ctx.lineJoin='round';
+      segs.forEach(seg=>{
+        ctx.beginPath();ctx.moveTo(seg[0].x,seg[0].y);
+        ctx.bezierCurveTo(seg[1].x,seg[1].y,seg[2].x,seg[2].y,seg[3].x,seg[3].y);ctx.stroke();
+      });ctx.restore();
+    });
+  }
+  // control points
+  if(S.s5pts){
+    fittedSegs.forEach(segs=>{
+      segs.forEach(seg=>{
+        ctx.save();ctx.strokeStyle='#C8C5BE';ctx.lineWidth=.8;
+        [[0,1],[3,2]].forEach(([a,b])=>{ctx.beginPath();ctx.moveTo(seg[a].x,seg[a].y);ctx.lineTo(seg[b].x,seg[b].y);ctx.stroke();});
+        [1,2].forEach(j=>drawPt(ctx,seg[j].x,seg[j].y,4,false));
+        ctx.restore();
+        [0,3].forEach(j=>drawPt(ctx,seg[j].x,seg[j].y,5,true));
+      });
+    });
+  }
+  const totalSegs=fittedSegs.reduce((s,a)=>s+a.length,0);
+  document.getElementById('p5segs').innerHTML=`Segments: <strong>${totalSegs}</strong>`;
+  document.getElementById('p5info').innerHTML=`Draw: <strong>${isDrawing5?'drawing':'ready'}</strong>`;
+}
+
+function updateHWSVG(){
+  if(fittedSegs.length===0){document.getElementById('hw5svg').textContent='— draw something to export —';return;}
+  let paths=fittedSegs.map(segs=>{
+    let d=`M ${r2(segs[0][0].x)} ${r2(segs[0][0].y)}`;
+    segs.forEach(seg=>{d+=` C ${r2(seg[1].x)} ${r2(seg[1].y)}, ${r2(seg[2].x)} ${r2(seg[2].y)}, ${r2(seg[3].x)} ${r2(seg[3].y)}`;});
+    return`  <path d="${d}" fill="none" stroke="#1A1A18" stroke-width="${p5sw}" stroke-linecap="round"/>`;
+  });
+  document.getElementById('hw5svg').textContent=`<svg xmlns="http://www.w3.org/2000/svg"\n  width="${W5}" height="${H5}">\n${paths.join('\n')}\n</svg>`;
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  resize5();
+  const cv=document.getElementById('c5');
+  const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+  cv.addEventListener('mousedown',e=>{isDrawing5=true;currentStroke=[pos(e)];draw5();});
+  cv.addEventListener('mousemove',e=>{if(!isDrawing5)return;currentStroke.push(pos(e));draw5();});
+  cv.addEventListener('mouseup',()=>{
+    if(!isDrawing5)return;isDrawing5=false;
+    if(currentStroke.length>3){rawStrokes.push([...currentStroke]);fitAndDraw5();}
+    currentStroke=[];draw5();
+  });
+  cv.addEventListener('mouseleave',()=>{
+    if(!isDrawing5)return;isDrawing5=false;
+    if(currentStroke.length>3){rawStrokes.push([...currentStroke]);fitAndDraw5();}
+    currentStroke=[];
+  });
+  cv.addEventListener('touchstart',e=>{e.preventDefault();isDrawing5=true;currentStroke=[pos(e.touches[0])];},{passive:false});
+  cv.addEventListener('touchmove',e=>{e.preventDefault();if(!isDrawing5)return;currentStroke.push(pos(e.touches[0]));draw5();},{passive:false});
+  cv.addEventListener('touchend',()=>{
+    if(!isDrawing5)return;isDrawing5=false;
+    if(currentStroke.length>3){rawStrokes.push([...currentStroke]);fitAndDraw5();}
+    currentStroke=[];
+  });
+});
+
+function copyHWSVG(){navigator.clipboard?.writeText(document.getElementById('hw5svg').textContent);}
+
+// ═══════════════════════════════════════════════════════════════
+// WINDOW RESIZE
+// ═══════════════════════════════════════════════════════════════
+window.addEventListener('resize',()=>{[resize0,resize1,resize2,resize3,resize4,resize5][currentPane]?.();});
+
+// Init toggles
+document.querySelectorAll('.tog').forEach(el=>{
+  const key=el.getAttribute('onclick')?.match(/tog\(this,'([^']+)'\)/)?.[1];
+  if(key) S[key]=el.classList.contains('on');
+});
+</script>
+</body>
+</html>
